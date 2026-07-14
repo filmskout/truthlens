@@ -68,8 +68,13 @@ export async function gonkaCall(
         throw new Error(`Gonka ${res.status}: ${body.slice(0, 300)}`);
       }
       const json = await res.json();
+      // MiniMax-M2.7 emits <think>…</think> reasoning blocks before the answer —
+      // strip them so callers can parse JSON output directly. Budget maxTokens
+      // generously (>=1500) for MiniMax: the think block consumes output tokens.
+      const rawContent: string = json.choices?.[0]?.message?.content ?? "";
+      const output = rawContent.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
       return {
-        output: json.choices?.[0]?.message?.content ?? "",
+        output,
         requestId: json.id ?? "unknown",
         model: json.model ?? String(model),
         usage: json.usage,

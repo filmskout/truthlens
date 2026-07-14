@@ -1,65 +1,276 @@
-import Image from "next/image";
+"use client";
+
+import { useRef, useState } from "react";
+import { GonkaBadge, type GonkaRequestEntry } from "@/components/GonkaBadge";
+import { TruthGauge } from "@/components/TruthGauge";
+import { ClaimCard } from "@/components/ClaimCard";
+import { Timeline } from "@/components/Timeline";
+import type { ClaimResult, RequestLogEntry, StreamEvent, VerifyReport } from "@/lib/types";
+
+type Phase = "idle" | "running" | "done" | "error";
 
 export default function Home() {
+  const [input, setInput] = useState("");
+  const [hasImage, setHasImage] = useState(false);
+  const [imageName, setImageName] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [progressMsg, setProgressMsg] = useState("");
+  const [claims, setClaims] = useState<ClaimResult[]>([]);
+  const [requestLog, setRequestLog] = useState<RequestLogEntry[]>([]);
+  const [report, setReport] = useState<VerifyReport | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const badgeEntries: GonkaRequestEntry[] = requestLog.map((e) => ({
+    requestId: e.requestId,
+    model: e.model,
+    step: e.step,
+  }));
+
+  const reset = () => {
+    setPhase("idle");
+    setProgressMsg("");
+    setClaims([]);
+    setRequestLog([]);
+    setReport(null);
+    setErrorMsg(null);
+    setCopied(false);
+  };
+
+  const handleFile = (f: File | null) => {
+    if (!f) {
+      setHasImage(false);
+      setImageName(null);
+      return;
+    }
+    setHasImage(true);
+    setImageName(f.name);
+  };
+
+  const runVerify = async () => {
+    if (!input.trim() && !hasImage) return;
+    reset();
+    setPhase("running");
+
+    try {
+      const res = await fetch("/api/verify", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: input, hasImage }),
+      });
+
+      if (!res.body) throw new Error("无响应流 No response stream");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let event: StreamEvent;
+          try {
+            event = JSON.parse(line);
+          } catch {
+            continue;
+          }
+          handleEvent(event);
+        }
+      }
+      if (buffer.trim()) {
+        try {
+          handleEvent(JSON.parse(buffer));
+        } catch {
+          /* ignore trailing partial line */
+        }
+      }
+    } catch (err) {
+      setPhase("error");
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  function handleEvent(event: StreamEvent) {
+    switch (event.type) {
+      case "progress":
+        setProgressMsg(event.message);
+        break;
+      case "log":
+        setRequestLog((prev) => [...prev, event.entry]);
+        break;
+      case "claims":
+        setClaims(
+          event.claims.map((c) => ({
+            id: c.id,
+            claim: c.claim,
+            evidence: [],
+            kimiVerdict: null,
+            minimaxVerdict: null,
+          })),
+        );
+        break;
+      case "claim_update":
+        setClaims((prev) =>
+          prev.map((c) => (c.id === event.claim.id ? event.claim : c)),
+        );
+        break;
+      case "done":
+        setReport(event.report);
+        setClaims(event.report.claims);
+        setPhase("done");
+        setProgressMsg("");
+        break;
+      case "error":
+        setPhase("error");
+        setErrorMsg(event.message);
+        break;
+    }
+  }
+
+  const copyAudit = async () => {
+    if (!report) return;
+    await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="flex-1 flex flex-col">
+      <header className="border-b border-[#2a2a3d] px-6 py-5">
+        <h1 className="text-2xl font-bold">
+          TruthLens <span className="text-[#8ab4ff]">真相透镜</span>
+        </h1>
+        <p className="text-sm text-[#9f9fb3] mt-1">
+          去中心化事实核查 · Decentralized Fact-Checking, powered by Gonka (Kimi + MiniMax)
+        </p>
+      </header>
+
+      <main className="flex-1 w-full max-w-4xl mx-auto px-6 py-8 space-y-8">
+        {/* 输入区 Input */}
+        <section className="space-y-3">
+          <label className="block text-sm font-semibold text-[#c4c4d4]">
+            粘贴文本或链接 Paste text or a URL
+          </label>
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            placeholder="粘贴一段新闻/推文/文章文本，或直接粘贴一个 URL 链接…&#10;Paste a news article, tweet, or a URL…"
+            rows={6}
+            className="w-full rounded-lg border border-[#3b3b52] bg-[#0f0f18] p-3 text-sm text-[#e6e6f0] placeholder:text-[#6b6b80] focus:outline-none focus:border-[#6366f1] resize-y"
+            disabled={phase === "running"}
+          />
+
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="text-sm text-[#9f9fb3] flex items-center gap-2">
+              <span>图片上传 Image upload (可选 optional):</span>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
+                disabled={phase === "running"}
+                className="text-xs text-[#9f9fb3] file:mr-2 file:rounded file:border-0 file:bg-[#26263a] file:text-[#d7d7e0] file:px-3 file:py-1 file:text-xs"
+              />
+            </label>
+            {imageName && (
+              <span className="text-xs text-[#eab308]">
+                已选择 {imageName} — OCR 暂不可用，请粘贴文字内容 OCR not available, please paste text
+              </span>
+            )}
+          </div>
+
+          <button
+            onClick={runVerify}
+            disabled={phase === "running" || (!input.trim() && !hasImage)}
+            className="rounded-lg bg-[#6366f1] hover:bg-[#5153d8] disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold px-5 py-2.5 text-sm transition"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
+            {phase === "running" ? "核查中… Verifying…" : "开始核查 Verify"}
+          </button>
+        </section>
+
+        {/* 进度 Progress */}
+        {phase === "running" && (
+          <section className="rounded-lg border border-[#3b3b52] bg-[#0f0f18] p-4 text-sm text-[#8ab4ff] animate-pulse">
+            {progressMsg || "处理中… Processing…"}
+          </section>
+        )}
+
+        {/* 错误 Error */}
+        {phase === "error" && errorMsg && (
+          <section className="rounded-lg border border-red-500/50 bg-red-500/10 p-4 text-sm text-red-300">
+            {errorMsg}
+          </section>
+        )}
+
+        {/* 结果 Results */}
+        {(claims.length > 0 || report) && (
+          <section className="space-y-6">
+            {report && (
+              <div className="flex flex-col md:flex-row md:items-center gap-6 rounded-xl border border-[#2a2a3d] bg-[#0f0f18] p-6">
+                <TruthGauge score={report.truthScore} />
+                <div className="flex-1 space-y-2">
+                  <h2 className="text-lg font-bold">核查总结 Summary</h2>
+                  <p className="text-sm text-[#c4c4d4] leading-relaxed">{report.summary}</p>
+                  {report.sourceUrl && (
+                    <p className="text-xs text-[#6b6b80] break-all">
+                      来源 Source: {report.sourceTitle ?? report.sourceUrl} —{" "}
+                      <a
+                        href={report.sourceUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="text-[#8ab4ff] hover:underline"
+                      >
+                        {report.sourceUrl}
+                      </a>
+                    </p>
+                  )}
+                  <button
+                    onClick={copyAudit}
+                    className="mt-2 rounded-md bg-[#26263a] hover:bg-[#31314a] border border-[#3b3b52] text-xs font-semibold px-3 py-1.5 transition"
+                  >
+                    {copied ? "已复制 ✓ Copied" : "复制审计包 Copy Audit JSON"}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <h2 className="text-lg font-bold mb-3">
+                主张核查详情 Claim Details ({claims.length})
+              </h2>
+              <div className="space-y-4">
+                {claims.map((c) => (
+                  <ClaimCard key={c.id} result={c} />
+                ))}
+              </div>
+            </div>
+
+            {requestLog.length > 0 && (
+              <div>
+                <h2 className="text-lg font-bold mb-3">
+                  推理时间线 Reasoning Timeline ({requestLog.length})
+                </h2>
+                <Timeline entries={requestLog} />
+              </div>
+            )}
+          </section>
+        )}
       </main>
+
+      <footer className="border-t border-[#2a2a3d] px-6 py-4 text-center text-xs text-[#6b6b80]">
+        TruthLens · AI³ Hackathon Gonka Track · 所有判断由 AI 模型生成，仅供参考，请自行核实重要信息。
+        <br />
+        All verdicts are AI-generated for reference only — please verify important information independently.
+      </footer>
+
+      <GonkaBadge entries={badgeEntries} />
     </div>
   );
 }
