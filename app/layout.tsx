@@ -29,6 +29,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
     >
       <body className="min-h-full flex flex-col bg-[#0a0a12] text-[#e6e6f0]">
+        <div className="tl-bg" aria-hidden="true" />
         {children}
       </body>
     </html>

@@ -23,6 +23,7 @@ export function GonkaBadge({ entries }: { entries: GonkaRequestEntry[] }) {
 
   return (
     <div
+      className="tl-gonka-badge"
       style={{
         position: "fixed",
         right: 16,
@@ -30,6 +31,7 @@ export function GonkaBadge({ entries }: { entries: GonkaRequestEntry[] }) {
         zIndex: 1000,
         fontFamily: "ui-monospace, monospace",
         fontSize: 12,
+        maxWidth: "calc(100vw - 24px)",
       }}
     >
       {open && (
@@ -38,6 +40,7 @@ export function GonkaBadge({ entries }: { entries: GonkaRequestEntry[] }) {
             marginBottom: 8,
             maxHeight: 260,
             width: 340,
+            maxWidth: "calc(100vw - 24px)",
             overflowY: "auto",
             background: "rgba(17,17,27,0.95)",
             color: "#d7d7e0",
@@ -62,6 +65,7 @@ export function GonkaBadge({ entries }: { entries: GonkaRequestEntry[] }) {
       )}
       <button
         onClick={() => setOpen((v) => !v)}
+        className="tl-gonka-badge__toggle"
         style={{
           ...btn,
           padding: "8px 14px",
@@ -70,6 +74,7 @@ export function GonkaBadge({ entries }: { entries: GonkaRequestEntry[] }) {
           border: "1px solid #3b3b52",
           color: "#d7d7e0",
           boxShadow: "0 2px 10px rgba(0,0,0,0.35)",
+          whiteSpace: "nowrap",
         }}
       >
         ⚡ Powered by Gonka · {entries.length} Request ID{entries.length === 1 ? "" : "s"}

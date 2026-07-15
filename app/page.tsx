@@ -5,9 +5,22 @@ import { GonkaBadge, type GonkaRequestEntry } from "@/components/GonkaBadge";
 import { TruthGauge } from "@/components/TruthGauge";
 import { ClaimCard } from "@/components/ClaimCard";
 import { Timeline } from "@/components/Timeline";
+import {
+  ArbitrationIcon,
+  ClaimsIcon,
+  PipelineStepIcon,
+  VerdictIcon,
+  resolvePipelineStep,
+} from "@/components/PipelineIcon";
 import type { ClaimResult, RequestLogEntry, StreamEvent, VerifyReport } from "@/lib/types";
 
 type Phase = "idle" | "running" | "done" | "error";
+
+const EXAMPLE_CLAIMS = [
+  "长城太空肉眼可见",
+  "The Eiffel Tower was completed in 1889",
+  "2026年某国际车展上，一款量产电动车宣称充电5分钟续航1000公里",
+];
 
 export default function Home() {
   const [input, setInput] = useState("");
@@ -143,13 +156,25 @@ export default function Home() {
 
   return (
     <div className="flex-1 flex flex-col">
-      <header className="border-b border-[#2a2a3d] px-6 py-5">
-        <h1 className="text-2xl font-bold">
-          TruthLens <span className="text-[#8ab4ff]">真相透镜</span>
-        </h1>
-        <p className="text-sm text-[#9f9fb3] mt-1">
-          去中心化事实核查 · Decentralized Fact-Checking, powered by Gonka (Kimi + MiniMax)
-        </p>
+      <header className="border-b border-[#2a2a3d] px-6 py-8">
+        <div className="max-w-4xl mx-auto flex items-center gap-4">
+          <div className="tl-scan">
+            <span className="tl-scan__ring" />
+            <span className="tl-scan__ring tl-scan__ring--delay" />
+            <span className="tl-scan__sweep" />
+            <span className="tl-scan__core" />
+          </div>
+          <div>
+            <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">
+              <span className="tl-title-gradient">TruthLens</span>{" "}
+              <span className="text-[#8ab4ff]">真相透镜</span>
+            </h1>
+            <p className="text-sm text-[#9f9fb3] mt-1.5">
+              去中心化事实核查 · Decentralized Fact-Checking
+              <span className="text-[#6b6b80]"> · powered by Gonka (Kimi + MiniMax)</span>
+            </p>
+          </div>
+        </div>
       </header>
 
       <main className="flex-1 w-full max-w-4xl mx-auto px-6 py-8 space-y-8">
@@ -158,32 +183,36 @@ export default function Home() {
           <label className="block text-sm font-semibold text-[#c4c4d4]">
             粘贴文本或链接 Paste text or a URL
           </label>
-          <textarea
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="粘贴一段新闻/推文/文章文本，或直接粘贴一个 URL 链接…&#10;Paste a news article, tweet, or a URL…"
-            rows={6}
-            className="w-full rounded-lg border border-[#3b3b52] bg-[#0f0f18] p-3 text-sm text-[#e6e6f0] placeholder:text-[#6b6b80] focus:outline-none focus:border-[#6366f1] resize-y"
-            disabled={phase === "running"}
-          />
-
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="text-sm text-[#9f9fb3] flex items-center gap-2">
-              <span>图片上传 Image upload (可选 optional):</span>
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
+          <div className="tl-glow-card">
+            <div className="tl-glow-card__inner p-3 space-y-3">
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="粘贴一段新闻/推文/文章文本，或直接粘贴一个 URL 链接…&#10;Paste a news article, tweet, or a URL…"
+                rows={6}
+                className="w-full rounded-lg border border-[#3b3b52] bg-[#0f0f18] p-3 text-sm text-[#e6e6f0] placeholder:text-[#6b6b80] focus:outline-none focus:border-[#6366f1] resize-y"
                 disabled={phase === "running"}
-                className="text-xs text-[#9f9fb3] file:mr-2 file:rounded file:border-0 file:bg-[#26263a] file:text-[#d7d7e0] file:px-3 file:py-1 file:text-xs"
               />
-            </label>
-            {imageName && (
-              <span className="text-xs text-[#eab308]">
-                已选择 {imageName} — OCR 暂不可用，请粘贴文字内容 OCR not available, please paste text
-              </span>
-            )}
+
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="text-sm text-[#9f9fb3] flex items-center gap-2">
+                  <span>图片上传 Image upload (可选 optional):</span>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => handleFile(e.target.files?.[0] ?? null)}
+                    disabled={phase === "running"}
+                    className="text-xs text-[#9f9fb3] file:mr-2 file:rounded file:border-0 file:bg-[#26263a] file:text-[#d7d7e0] file:px-3 file:py-1 file:text-xs"
+                  />
+                </label>
+                {imageName && (
+                  <span className="text-xs text-[#eab308]">
+                    已选择 {imageName} — OCR 暂不可用，请粘贴文字内容 OCR not available, please paste text
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
 
           <button
@@ -195,10 +224,55 @@ export default function Home() {
           </button>
         </section>
 
+        {/* 空状态 Empty state: 示例 + 流程说明 */}
+        {phase === "idle" && claims.length === 0 && !report && (
+          <section className="space-y-5">
+            <div className="space-y-2">
+              <div className="text-xs font-semibold text-[#9f9fb3]">
+                试试这些示例 Try an example claim
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {EXAMPLE_CLAIMS.map((ex, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setInput(ex)}
+                    className="rounded-full border border-[#3b3b52] bg-[#14141f] hover:bg-[#1c1c2c] hover:border-[#6366f1] text-xs text-[#c4c4d4] px-3 py-1.5 transition text-left max-w-full"
+                  >
+                    {ex}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#2a2a3d] bg-[#0f0f18] p-4">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 text-center">
+                <div className="flex flex-col items-center gap-1.5 flex-1">
+                  <ClaimsIcon size={22} />
+                  <span className="text-xs text-[#c4c4d4]">提取 Extract</span>
+                </div>
+                <span className="text-[#3b3b52] hidden sm:block">→</span>
+                <div className="flex flex-col items-center gap-1.5 flex-1">
+                  <VerdictIcon size={22} />
+                  <span className="text-xs text-[#c4c4d4]">核验 Verify</span>
+                </div>
+                <span className="text-[#3b3b52] hidden sm:block">→</span>
+                <div className="flex flex-col items-center gap-1.5 flex-1">
+                  <ArbitrationIcon size={22} />
+                  <span className="text-xs text-[#c4c4d4]">仲裁 Arbitrate</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* 进度 Progress */}
         {phase === "running" && (
-          <section className="rounded-lg border border-[#3b3b52] bg-[#0f0f18] p-4 text-sm text-[#8ab4ff] animate-pulse">
-            {progressMsg || "处理中… Processing…"}
+          <section className="rounded-lg border border-[#3b3b52] bg-[#0f0f18] p-4 text-sm text-[#8ab4ff] flex items-center gap-2.5">
+            <span className="animate-pulse flex items-center gap-2.5">
+              <PipelineStepIcon step={resolvePipelineStep(progressMsg).key} size={18} />
+              {progressMsg || "处理中… Processing…"}
+            </span>
           </section>
         )}
 
